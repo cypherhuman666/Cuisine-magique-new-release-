@@ -1,0 +1,41 @@
+name: Dezipper et compiler APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Recuperer le depot
+        uses: actions/checkout@v4
+
+      - name: Dezipper l archive
+        run: |
+          mkdir -p work
+          unzip -q Cuisine-Magique-reprise-complete-2026-12-20.zip -d work
+          ls -la work
+
+      - name: Installer Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Compiler l APK
+        run: |
+          ANDROID_DIR=$(find work -name "gradlew" -type f | head -n 1 | xargs dirname)
+          echo "Dossier Android trouve : $ANDROID_DIR"
+          cd "$ANDROID_DIR"
+          chmod +x gradlew
+          ./gradlew assembleDebug --stacktrace
+
+      - name: Publier l APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: cuisine-magique-apk
+          path: work/**/app/build/outputs/apk/debug/*.apk
