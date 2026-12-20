@@ -42,24 +42,31 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Preparer le SDK Android existant
+      - name: Preparer le SDK Android et CMake 3.31.6
         run: |
           export ANDROID_HOME=/usr/local/lib/android/sdk
           export ANDROID_SDK_ROOT=$ANDROID_HOME
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --licenses >/dev/null 2>&1 || true
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKMANAGER" ] || SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null 2>&1 || true
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "cmake;3.31.6"
 
       - name: Compiler l APK
         run: |
           set -o pipefail
           export ANDROID_HOME=/usr/local/lib/android/sdk
           export ANDROID_SDK_ROOT=$ANDROID_HOME
-          ANDROID_DIR=$(find work -name "gradlew" -type f | head -n 1 | xargs dirname)
+          if [ -f "work/android/gradlew" ]; then
+            ANDROID_DIR="work/android"
+          else
+            ANDROID_DIR=$(find work -name "gradlew" -type f | head -n 1 | xargs dirname)
+          fi
           echo "Dossier Android trouve : $ANDROID_DIR"
           cd "$ANDROID_DIR"
           chmod +x gradlew
           ./gradlew assembleDebug --console=plain 2>&1 | tee /tmp/gradle.log || {
             echo "=== ERREURS UTILES ==="
-            grep -E "FAILURE:|Caused by:|> Task :|error:|CMake|NDK|SDK|Could not" /tmp/gradle.log | tail -n 30
+            grep -E "FAILURE:|Caused by:|> Task :|error:|CMake|CXX|NDK|SDK|Could not" /tmp/gradle.log | tail -n 30
             exit 1
           }
 
