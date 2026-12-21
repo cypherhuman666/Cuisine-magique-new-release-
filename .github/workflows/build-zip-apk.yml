@@ -36,15 +36,21 @@ jobs:
           ZIP_FILE="${ZIP_FILES[0]}"
           echo "Archive : ${ZIP_FILE}"
           unzip -q "$ZIP_FILE" -d work
-          ANDROID_GRADLEW="$(find work -maxdepth 5 -type f -name gradlew -print -quit)"
+
+          echo "=== Contenu work (profondeur 3) ==="
+          find work -maxdepth 3 -print | head -n 60
+
+          ANDROID_GRADLEW="$(find work -type f -name gradlew | head -n 1 || true)"
           if [ -z "$ANDROID_GRADLEW" ]; then
-            echo "ERREUR : android/gradlew introuvable dans l'archive."
+            echo "ERREUR : aucun gradlew trouvé dans l'archive."
             exit 1
           fi
-          PROJECT_DIR="$(dirname "$(dirname "$ANDROID_GRADLEW")")"
-          test -f "$PROJECT_DIR/native/llama.cpp/CMakeLists.txt"
+
+          ANDROID_DIR="$(dirname "$ANDROID_GRADLEW")"
+          PROJECT_DIR="$(dirname "$ANDROID_DIR")"
+          echo "gradlew : $ANDROID_GRADLEW"
+          echo "android_dir=$ANDROID_DIR" >> "$GITHUB_OUTPUT"
           echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
-          echo "Projet détecté : $PROJECT_DIR"
 
       - name: Installer Node.js 22
         uses: actions/setup-node@v4
@@ -93,7 +99,7 @@ jobs:
           fi
 
       - name: Compiler l'APK Android
-        working-directory: ${{ steps.extract.outputs.project_dir }}/android
+        working-directory: ${{ steps.extract.outputs.android_dir }}
         shell: bash
         run: |
           set -euo pipefail
@@ -104,6 +110,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: cuisine-magique-debug-apk
-          path: ${{ steps.extract.outputs.project_dir }}/android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ steps.extract.outputs.android_dir }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
