@@ -1,4 +1,4 @@
-name: Dezipper et compiler APK
+name: Dezipper et compiler APK Cuisine Magique
 
 on:
   workflow_dispatch:
@@ -7,17 +7,19 @@ permissions:
   contents: read
 
 env:
-  JAVA_TOOL_OPTIONS: -Xmx2g -XX:MaxMetaspaceSize=512m
+  JAVA_TOOL_OPTIONS: -Xmx3g -XX:MaxMetaspaceSize=768m
   CMAKE_BUILD_PARALLEL_LEVEL: 2
+  GRADLE_OPTS: -Dorg.gradle.daemon=false
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
-      - name: Recuperer le depot
+      - name: Récupérer le dépôt
         uses: actions/checkout@v4
 
-      - name: Dezipper l archive
+      - name: Extraire le projet Cuisine Magique
         id: extract
         shell: bash
         run: |
@@ -25,30 +27,29 @@ jobs:
           mkdir -p work
           mapfile -t ZIP_FILES < <(find . -maxdepth 2 -type f -iname '*.zip' ! -path './work/*' | sort)
           if [ "${#ZIP_FILES[@]}" -ne 1 ]; then
-            echo "ERREUR : un seul ZIP doit etre present a la racine du depot."
-            printf 'Archives trouvees : %s\n' "${ZIP_FILES[@]:-aucune}"
+            echo "ERREUR : il faut exactement une archive ZIP à la racine du dépôt."
+            printf 'Archives trouvées :\n%s\n' "${ZIP_FILES[@]:-aucune}"
             exit 1
           fi
           ZIP_FILE="${ZIP_FILES[0]}"
-          echo "Archive trouvee : $ZIP_FILE"
+          echo "Archive : ${ZIP_FILE}"
           unzip -q "$ZIP_FILE" -d work
-          PKG_FILE="$(find work -maxdepth 4 -name package.json -type f | head -n 1)"
+          PKG_FILE="$(find work -maxdepth 5 -type f -name package.json -print -quit)"
           if [ -z "$PKG_FILE" ]; then
             echo "ERREUR : package.json introuvable dans l'archive."
             exit 1
           fi
           PROJECT_DIR="$(dirname "$PKG_FILE")"
-          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
-          echo "Projet extrait : $PROJECT_DIR"
+          test -f "$PROJECT_DIR/package-lock.json"
           test -f "$PROJECT_DIR/android/gradlew"
           test -f "$PROJECT_DIR/native/llama.cpp/CMakeLists.txt"
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+          echo "Projet détecté : $PROJECT_DIR"
 
       - name: Installer Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: npm
-          cache-dependency-path: ${{ steps.extract.outputs.project_dir }}/package-lock.json
 
       - name: Installer Java 21
         uses: actions/setup-java@v4
@@ -56,13 +57,24 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Installer SDK Android, NDK et CMake
+      - name: Installer les outils Android
         uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018 cmake;3.22.1
 
-      - name: Installer, tester et construire les ressources web
+      - name: Installer les composants SDK, NDK et CMake requis
+        shell: bash
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;27.2.12479018" \
+            "cmake;3.22.1"
+
+      - name: Installer les dépendances, tester et préparer Android
         working-directory: ${{ steps.extract.outputs.project_dir }}
+        shell: bash
         run: |
           set -euo pipefail
           npm ci --no-audit --no-fund
@@ -72,14 +84,15 @@ jobs:
           node scripts/prepare-android.mjs android
           npx cap sync android
 
-      - name: Compiler l APK Android
+      - name: Compiler l'APK Android
         working-directory: ${{ steps.extract.outputs.project_dir }}/android
+        shell: bash
         run: |
           set -euo pipefail
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace --console=plain
 
-      - name: Publier l APK
+      - name: Publier l'APK compilé
         uses: actions/upload-artifact@v4
         with:
           name: cuisine-magique-debug-apk
