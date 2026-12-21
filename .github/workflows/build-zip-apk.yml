@@ -17,7 +17,14 @@ jobs:
       - name: Dezipper l archive
         run: |
           mkdir -p work
-          unzip -q Cuisine-Magique-reprise-complete-2026-12-20.zip -d work
+          ls -la
+          ZIP_FILE=$(find . -maxdepth 2 -iname "*.zip" ! -path "./work/*" | head -n 1)
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ERREUR : aucun fichier .zip trouve a la racine du depot."
+            exit 1
+          fi
+          echo "Archive trouvee : $ZIP_FILE"
+          unzip -q "$ZIP_FILE" -d work
           ls -la work
 
       - name: Installer Node.js 22
@@ -25,9 +32,14 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Installer les dependances npm
+      - name: Installer les dependances npm (si presentes)
         run: |
-          PKG_DIR=$(find work -maxdepth 3 -name "package.json" -type f | head -n 1 | xargs dirname)
+          PKG_FILE=$(find work -maxdepth 3 -name "package.json" -type f | head -n 1)
+          if [ -z "$PKG_FILE" ]; then
+            echo "Aucun package.json trouve, etape npm ignoree."
+            exit 0
+          fi
+          PKG_DIR=$(dirname "$PKG_FILE")
           echo "Dossier projet trouve : $PKG_DIR"
           cd "$PKG_DIR"
           if [ -f package-lock.json ]; then
@@ -74,4 +86,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: cuisine-magique-apk
-          path: work/**/app/build/outputs/apk/debug/*.apk
+          path: work/android/app/build/outputs/apk/debug/*.apk
